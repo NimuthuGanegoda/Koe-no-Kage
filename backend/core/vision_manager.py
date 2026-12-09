@@ -1,4 +1,6 @@
 import base64
+import base64
+import binascii
 import logging
 from io import BytesIO
 
@@ -9,6 +11,17 @@ except ImportError:
     PYAUTOGUI_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+def is_jpeg_base64(image_b64):
+    if not isinstance(image_b64, str) or len(image_b64) > 4_000_000:
+        return False
+    try:
+        image_bytes = base64.b64decode(image_b64, validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    return image_bytes.startswith(b"\xff\xd8\xff")
+
 
 class VisionManager:
     def __init__(self):

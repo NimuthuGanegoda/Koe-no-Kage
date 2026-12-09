@@ -225,6 +225,19 @@ body {
   transform: scale(1.05);
 }
 
+.action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.screen-share-btn.active {
+  background: #d63031;
+}
+
+.screen-share-btn.active:hover {
+  background: #b92526;
+}
+
 .mic-btn.active {
   background: #ff4757;
   animation: pulse 1.5s infinite;

@@ -1,8 +1,10 @@
 import base64
+from io import BytesIO
 import sys
 import types
 
 import pytest
+from PIL import Image
 
 
 def _install_fake_pyautogui(image_bytes_holder):
@@ -35,6 +37,17 @@ def test_capture_screen_returns_base64_string_when_enabled(vision_manager_module
     assert isinstance(result, str)
     # Should be valid base64.
     base64.b64decode(result)
+
+
+def test_jpeg_base64_validation_rejects_bad_or_oversized_images(vision_manager_module):
+    image = BytesIO()
+    Image.new("RGB", (1, 1)).save(image, format="JPEG")
+    valid_jpeg = base64.b64encode(image.getvalue()).decode()
+
+    assert vision_manager_module.is_jpeg_base64(valid_jpeg)
+    assert not vision_manager_module.is_jpeg_base64("not-base64")
+    assert not vision_manager_module.is_jpeg_base64(base64.b64encode(b"not-jpeg").decode())
+    assert not vision_manager_module.is_jpeg_base64("A" * 4_000_001)
 
 
 def test_capture_screen_returns_none_when_pyautogui_unavailable(monkeypatch):

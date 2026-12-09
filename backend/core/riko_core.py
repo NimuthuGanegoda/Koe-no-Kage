@@ -140,7 +140,15 @@ class RikoCore:
         )
         return f"Successfully switched to {provider} ({self.real_llm_path})"
 
-    def chat(self, user_text, history=None, use_memory=True, use_clipboard=False, use_vision=False):
+    def chat(
+        self,
+        user_text,
+        history=None,
+        use_memory=True,
+        use_clipboard=False,
+        use_vision=False,
+        image_b64=None,
+    ):
         if history is None:
             history = list(self.system_prompt)
 
@@ -166,8 +174,12 @@ class RikoCore:
             except:
                 pass
 
-        image_b64 = None
-        if use_vision and self.vision_manager.enabled:
+        if image_b64:
+            history.append({
+                "role": "system",
+                "content": "The user explicitly shared a screen capture. Use it as visual context for the current request.",
+            })
+        elif use_vision and self.vision_manager.enabled:
             image_b64 = self.vision_manager.capture_screen()
             if image_b64:
                 history.append({"role": "system", "content": self.vision_manager.get_vision_prompt()})

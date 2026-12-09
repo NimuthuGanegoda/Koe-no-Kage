@@ -4,11 +4,11 @@ This guide covers taking Riko from `localhost`-only to a real domain over HTTPS,
 
 ---
 
-## ⚠️ Read this before you deploy: the Vision feature will not work as expected
+## Screen vision in a remote deployment
 
-Riko's screen-vision feature (`backend/core/vision_manager.py`) calls `pyautogui.screenshot()` on **whatever machine is running the backend process**. On your own PC, that correctly captures your screen. Once the backend runs on a remote server, it captures *the server's* screen instead — which is either nonexistent (a headless VPS has no display) or, if it has one, definitely not what you're looking at.
+The web client can share a screen or window after you explicitly grant browser permission. When sharing is enabled, Riko captures one frame and sends it with your next text message; it does not continuously upload video. Screen vision is available with Gemini, OpenAI, and Anthropic API providers, but not account-CLI or local providers. Browser screen sharing requires HTTPS (or localhost).
 
-This guide does not fix that. Fixing it properly means capturing the screen client-side (in the browser) and uploading it, which is a different, bigger feature than what exists today. Don't be surprised when `use_vision` does nothing useful post-deployment.
+The backend's optional `pyautogui` capture still sees the machine running the backend, not your remote device. Use the web client's screen-share control when deployed remotely.
 
 ---
 

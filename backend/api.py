@@ -11,11 +11,13 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+from core.audio_upload import audio_file_suffix
 from core.riko_core import RikoCore
+from core.vision_manager import is_jpeg_base64
 from providers.tts.sovits_ping import sovits_gen
 from providers.vrm.vrm_controller import VRMController
 
@@ -30,10 +32,16 @@ is_interrupted = False
 
 # Client (Vite dev server / built PWA) only ever talks to this API from
 # localhost; no cookies/credentials are used, so we don't need "*" + credentials.
-ALLOWED_ORIGINS = os.environ.get(
-    "RIKO_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173"
-).split(",")
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "RIKO_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+
+VISION_CAPABLE_PROVIDERS = {"openai", "gemini", "anthropic", "google_account"}
 
 app.add_middleware(
     CORSMiddleware,
@@ -80,6 +88,7 @@ class ChatRequest(BaseModel):
     text: str
     history: list[dict] | None = None
     use_vision: bool | None = False
+    image_b64: str | None = Field(default=None, max_length=4_000_000)
 
 class ModelSettings(BaseModel):
     provider: str
@@ -132,15 +141,45 @@ async def openai_chat_completions(request: OpenAIChatRequest):
 
     last_user = user_indices[-1]
     content = messages[last_user].get("content", "")
+    image_b64 = None
     # AIRI normally sends text, but tolerate OpenAI's structured text parts.
     if isinstance(content, list):
+        image_parts = [
+            part for part in content
+            if isinstance(part, dict) and part.get("type") == "image_url"
+        ]
+        if len(image_parts) > 1:
+            return JSONResponse(
+                status_code=400,
+                content={"error": {"message": "Only one inline JPEG image is supported per message"}},
+            )
+        if image_parts:
+            image_data = image_parts[0].get("image_url")
+            image_url = image_data.get("url") if isinstance(image_data, dict) else None
+            prefix = "data:image/jpeg;base64,"
+            if not isinstance(image_url, str) or not image_url.startswith(prefix):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": {"message": "Images must be inline JPEG data URLs"}},
+                )
+            image_b64 = image_url[len(prefix):]
+            if not is_jpeg_base64(image_b64):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": {"message": "The inline JPEG image is invalid or too large"}},
+                )
         content = "\n".join(
             str(part.get("text", "")) for part in content
             if isinstance(part, dict) and part.get("type") == "text"
         )
+    if image_b64 and riko.llm_provider not in VISION_CAPABLE_PROVIDERS:
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"message": f"Screen images are not supported by the {riko.llm_provider} provider"}},
+        )
     history = messages[:last_user]
     try:
-        text, _ = riko.chat(str(content), history=history)
+        text, _ = riko.chat(str(content), history=history, image_b64=image_b64)
     except Exception as exc:
         logger.exception("OpenAI-compatible chat failed")
         return JSONResponse(status_code=500, content={"error": {"message": str(exc)}})
@@ -186,7 +225,8 @@ async def get_settings():
             "google_account", "chatgpt_account", "claude_account",
             "gemini", "openai", "anthropic", "ollama", "openvino",
             "cpu_legacy", "llama_cpp",
-        ]
+        ],
+        "supports_vision": riko.llm_provider in VISION_CAPABLE_PROVIDERS,
     }
 
 @app.post("/settings")
@@ -195,7 +235,12 @@ async def update_settings(settings: ModelSettings):
         return unavailable_response()
     try:
         msg = riko.switch_model(settings.provider, settings.model)
-        return {"message": msg, "provider": riko.llm_provider, "model": riko.real_llm_path}
+        return {
+            "message": msg,
+            "provider": riko.llm_provider,
+            "model": riko.real_llm_path,
+            "supports_vision": riko.llm_provider in VISION_CAPABLE_PROVIDERS,
+        }
     except Exception as e:
         logger.error(f"Failed to switch model: {e}")
         return JSONResponse(status_code=500, content={"detail": str(e)})
@@ -212,9 +257,25 @@ async def chat_endpoint(request: ChatRequest):
     global is_interrupted
     if riko is None:
         return unavailable_response()
+    if request.image_b64:
+        if riko.llm_provider not in VISION_CAPABLE_PROVIDERS:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": f"Screen images are not supported by the {riko.llm_provider} provider."},
+            )
+        if not is_jpeg_base64(request.image_b64):
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Screen image must be a valid JPEG under 4 MB."},
+            )
     is_interrupted = False 
     try:
-        response_text, updated_history = riko.chat(request.text, history=request.history, use_vision=request.use_vision)
+        response_text, updated_history = riko.chat(
+            request.text,
+            history=request.history,
+            use_vision=request.use_vision,
+            image_b64=request.image_b64,
+        )
         
         if is_interrupted:
             return JSONResponse(status_code=204, content={"message": "Interrupted"})
@@ -255,15 +316,17 @@ async def voice_endpoint(file: UploadFile = File(...), history: str = Form(None)
             status_code=501,
             content={"detail": "Server-side speech recognition is disabled on this deployment. Use browser speech recognition instead."}
         )
+    audio_suffix = audio_file_suffix(file.content_type, file.filename)
+    if audio_suffix is None:
+        return JSONResponse(status_code=415, content={"detail": "Unsupported audio recording format."})
+
+    temp_audio = Path("audio") / f"temp_upload_{uuid.uuid4().hex}{audio_suffix}"
     try:
-        temp_audio = Path("audio") / f"temp_upload_{uuid.uuid4().hex}.wav"
         temp_audio.parent.mkdir(parents=True, exist_ok=True)
         with open(temp_audio, "wb") as buffer:
             buffer.write(await file.read())
 
         user_text = riko.asr.transcribe(str(temp_audio))
-        temp_audio.unlink()
-        
         if not user_text:
             return JSONResponse(status_code=400, content={"detail": "Could not hear anything."})
 
@@ -298,6 +361,8 @@ async def voice_endpoint(file: UploadFile = File(...), history: str = Form(None)
     except Exception as e:
         logger.error(f"Voice chat failed: {e}")
         return JSONResponse(status_code=500, content={"detail": str(e)})
+    finally:
+        temp_audio.unlink(missing_ok=True)
 
 @app.get("/audio/{filename}")
 async def get_audio(filename: str):

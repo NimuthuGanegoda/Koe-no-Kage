@@ -1,10 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, Send, Volume2, Sparkles, Heart } from 'lucide-react';
-import VrmViewer, { VrmState } from './components/VrmViewer';
+import { Mic, Send, Volume2, Sparkles, Heart, MonitorUp, MonitorX } from 'lucide-react';
+import type { VrmState } from './components/VrmViewer';
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
+const VrmViewer = lazy(() => import('./components/VrmViewer'));
 
 interface Message {
   role: 'user' | 'assistant' | 'system';
@@ -15,6 +16,7 @@ interface Settings {
   provider: string;
   model: string | null;
   available_providers: string[];
+  supports_vision: boolean;
 }
 
 const RikoSVG = () => (
@@ -38,10 +40,12 @@ const App: React.FC = () => {
   const [vrmState, setVrmState] = useState<VrmState | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [switchingProvider, setSwitchingProvider] = useState(false);
+  const [isSharingScreen, setIsSharingScreen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const screenStreamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   if (audioRef.current === null) {
     audioRef.current = new Audio();
@@ -61,12 +65,93 @@ const App: React.FC = () => {
       .catch(() => setStatus("Failed to load settings"));
   }, []);
 
+  useEffect(() => () => {
+    screenStreamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
+  const stopScreenShare = () => {
+    const stream = screenStreamRef.current;
+    screenStreamRef.current = null;
+    stream?.getTracks().forEach(track => track.stop());
+    setIsSharingScreen(false);
+  };
+
+  const toggleScreenShare = async () => {
+    if (screenStreamRef.current) {
+      stopScreenShare();
+      setStatus("Screen sharing stopped");
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setStatus("Screen sharing is not available in this browser");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      screenStreamRef.current = stream;
+      stream.getVideoTracks().forEach(track => {
+        track.addEventListener('ended', stopScreenShare, { once: true });
+      });
+      setIsSharingScreen(true);
+      setStatus("Screen shared; a screenshot is sent with your next message");
+    } catch (error) {
+      console.error("Screen sharing failed:", error);
+      setStatus("Screen sharing was not started");
+    }
+  };
+
+  const captureScreenImage = async () => {
+    const stream = screenStreamRef.current;
+    const videoTrack = stream?.getVideoTracks()[0];
+    if (!stream || !videoTrack) {
+      throw new Error("Screen sharing ended before a screenshot could be captured.");
+    }
+
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+
+    try {
+      await video.play();
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        await new Promise<void>((resolve, reject) => {
+          video.onloadeddata = () => resolve();
+          video.onerror = () => reject(new Error("Could not read the shared screen."));
+        });
+      }
+
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error("The shared screen has no capturable video frame.");
+      }
+
+      const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error("Could not capture the shared screen.");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.72).split(',')[1];
+    } finally {
+      video.pause();
+      video.srcObject = null;
+    }
+  };
+
   const handleProviderChange = async (provider: string) => {
     setSwitchingProvider(true);
     setStatus(`Switching to ${provider}...`);
     try {
       const res = await axios.post(`${API_BASE}/settings`, { provider });
-      setSettings(prev => prev ? { ...prev, provider: res.data.provider, model: res.data.model } : prev);
+      setSettings(prev => prev ? {
+        ...prev,
+        provider: res.data.provider,
+        model: res.data.model,
+        supports_vision: res.data.supports_vision,
+      } : prev);
       setStatus(res.data.message);
     } catch (error) {
       console.error(error);
@@ -78,17 +163,30 @@ const App: React.FC = () => {
 
   const handleSendText = async () => {
     if (!inputText.trim() || isThinking) return;
-    
+    setIsThinking(true);
+    setStatus(isSharingScreen ? "Capturing screen..." : "Thinking...");
+
+    let image_b64: string | undefined;
+    try {
+      if (isSharingScreen) image_b64 = await captureScreenImage();
+    } catch (error) {
+      console.error("Screen capture failed:", error);
+      setStatus("Could not capture the shared screen");
+      setIsThinking(false);
+      return;
+    }
+
+    const text = inputText;
     const userMsg: Message = { role: 'user', content: inputText };
     setMessages(prev => [...prev, userMsg]);
     setInputText("");
-    setIsThinking(true);
     setStatus("Thinking...");
 
     try {
       const response = await axios.post(`${API_BASE}/chat`, {
-        text: inputText,
-        history: messages
+        text,
+        history: messages,
+        image_b64,
       });
       
       const rikoMsg: Message = { role: 'assistant', content: response.data.text };
@@ -108,9 +206,16 @@ const App: React.FC = () => {
   };
 
   const startRecording = async () => {
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const activeStream = stream;
+      const mimeType = [
+        'audio/webm;codecs=opus',
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+      ].find(type => MediaRecorder.isTypeSupported(type));
+      const mediaRecorder = new MediaRecorder(activeStream, mimeType ? { mimeType } : undefined);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
@@ -119,7 +224,9 @@ const App: React.FC = () => {
       };
 
       mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' });
+        const recordingType = mediaRecorder.mimeType || audioChunksRef.current[0]?.type || '';
+        const audioBlob = new Blob(audioChunksRef.current, { type: recordingType });
+        activeStream.getTracks().forEach(track => track.stop());
         sendVoice(audioBlob);
       };
 
@@ -127,20 +234,36 @@ const App: React.FC = () => {
       setIsRecording(true);
       setStatus("Listening...");
     } catch (err) {
+      stream?.getTracks().forEach(track => track.stop());
       console.error("Mic error:", err);
       setStatus("Microphone access denied");
     }
   };
 
   const stopRecording = () => {
-    mediaRecorderRef.current?.stop();
+    const recorder = mediaRecorderRef.current;
+    if (recorder?.state === 'recording') recorder.stop();
     setIsRecording(false);
     setStatus("Processing voice...");
   };
 
   const sendVoice = async (blob: Blob) => {
+    const extensionByMimeType: Record<string, string> = {
+      "audio/webm": "webm",
+      "audio/ogg": "ogg",
+      "audio/mp4": "mp4",
+      "audio/wav": "wav",
+      "audio/mpeg": "mp3",
+    };
+    const mediaType = blob.type.split(";", 1)[0].toLowerCase();
+    const extension = extensionByMimeType[mediaType];
+    if (!extension) {
+      setStatus("This browser's audio recording format is not supported");
+      return;
+    }
+
     const formData = new FormData();
-    formData.append('file', blob, 'recording.wav');
+    formData.append('file', blob, `recording.${extension}`);
     formData.append('history', JSON.stringify(messages));
     setIsThinking(true);
 
@@ -184,12 +307,14 @@ const App: React.FC = () => {
           animate={{ y: [0, -10, 0] }}
           transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
         >
-          <VrmViewer
-            modelUrl={import.meta.env.VITE_VRM_MODEL_URL ?? "/models/riko.vrm"}
-            vrmState={vrmState}
-            audioElement={audioRef.current}
-            fallback={<RikoSVG />}
-          />
+          <Suspense fallback={<RikoSVG />}>
+            <VrmViewer
+              modelUrl={import.meta.env.VITE_VRM_MODEL_URL ?? "/models/riko.vrm"}
+              vrmState={vrmState}
+              audioElement={audioRef.current}
+              fallback={<RikoSVG />}
+            />
+          </Suspense>
         </motion.div>
         
         <div className="status-badge">
@@ -217,7 +342,7 @@ const App: React.FC = () => {
             <select
               className="provider-select"
               value={settings?.provider ?? ""}
-              disabled={!settings || switchingProvider || isThinking}
+              disabled={!settings || switchingProvider || isThinking || isSharingScreen}
               onChange={(e) => handleProviderChange(e.target.value)}
             >
               {(settings?.available_providers ?? []).map(p => (
@@ -250,6 +375,19 @@ const App: React.FC = () => {
         </div>
 
         <div className="chat-input-area">
+          <button
+            className={`action-btn screen-share-btn ${isSharingScreen ? 'active' : ''}`}
+            onClick={toggleScreenShare}
+            disabled={!settings?.supports_vision && !isSharingScreen}
+            title={
+              settings?.supports_vision
+                ? (isSharingScreen ? "Stop sharing your screen" : "Share your screen for visual context")
+                : "Screen vision is available with Gemini, OpenAI, and Anthropic providers"
+            }
+            aria-label={isSharingScreen ? "Stop sharing screen" : "Share screen"}
+          >
+            {isSharingScreen ? <MonitorX size={20} /> : <MonitorUp size={20} />}
+          </button>
           <button 
             className={`action-btn mic-btn ${isRecording ? 'active' : ''}`}
             onMouseDown={startRecording}

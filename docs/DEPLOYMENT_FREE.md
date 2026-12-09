@@ -6,7 +6,7 @@ Free-tier alternative to [DEPLOYMENT.md](DEPLOYMENT.md). No VPS, no domain purch
 
 ## ⚠️ Read this first
 
-- **Vision doesn't work here either** — same reason as the VPS guide: `pyautogui.screenshot()` captures whatever machine runs the backend, which on Render is a headless container with no screen. See [DEPLOYMENT.md's vision section](DEPLOYMENT.md#-read-this-before-you-deploy-the-vision-feature-will-not-work-as-expected) for the full explanation.
+- **Vision is client-side** — use the web client's screen-share button and grant browser permission. A single screenshot is sent with your next text message (not continuous video). Screen vision requires a supported provider (Gemini, OpenAI, or Anthropic API) and a secure browser context.
 - **512MB RAM, 0.1 CPU on the free plan.** Local ASR (Whisper) and local LLM (llama.cpp/Ollama) will not fit. This guide assumes a cloud LLM provider (`gemini` or `openai` in `character_config.yaml`, both lazy-imported so the heavy local-inference libraries never load) and `asr_enabled: false` (browser speech recognition instead of server-side Whisper).
 - **Free web services spin down after 15 minutes idle** and take about a minute to wake back up on the next request. First message after idle time will hang, not fail — that's expected.
 - **Ephemeral filesystem.** Anything written at runtime (generated TTS `.wav` files, `chat_history.json`) is wiped on every restart/redeploy/spin-down. Fine for this app — nothing in the request path depends on that state surviving.
