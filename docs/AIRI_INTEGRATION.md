@@ -1,35 +1,35 @@
-# AIRI + Riko integration
+# AIRI + Koe-no-Kage Integration
 
-This project can use [Project AIRI](https://github.com/moeru-ai/airi) as its advanced character UI while retaining Riko's Python model routing, memory, facts, actions, and vision backend.
+Koe-no-Kage can pair with [Project AIRI](https://github.com/moeru-ai/airi) as an external VRM/Live2D stage while keeping Koe-no-Kage's Python model routing, Yae Miko persona, ChromaDB memory, user-fact profiling, allowlisted actions, and vision backend.
 
-This is intentionally an API-level combination rather than a direct source-tree copy. AIRI is a large pnpm monorepo with a different Vue architecture; copying its files into Riko's React client would create two conflicting build systems and make updates difficult.
+This is an API-level bridge rather than a vendored source copy, keeping Koe-no-Kage's React PWA and AIRI's Vue/pnpm workspace cleanly decoupled.
 
 ## Architecture
 
 ```text
-AIRI stage (VRM/Live2D, voice, UI)
+AIRI Stage (VRM/Live2D, voice, UI)
               |
               | OpenAI-compatible HTTP API
               v
-Riko FastAPI (/v1/chat/completions, /v1/models)
+Koe-no-Kage FastAPI (/v1/chat/completions, /v1/models)
               |
-              +-- Riko personality and history
-              +-- memory and fact extraction
-              +-- actions and optional vision
-              +-- configured local/cloud LLM
+              +-- Persona & conversation history
+              +-- ChromaDB memory & fact extraction
+              +-- Allowlisted actions & screen vision
+              +-- Active local/cloud LLM provider
 ```
 
-## Run
+## Quick Start
 
-1. Start Riko's backend:
+1. Start Koe-no-Kage's backend:
 
    ```bash
    ./run_web.sh
    ```
 
-   The API defaults to `http://127.0.0.1:8000`.
+   The API listens on `http://127.0.0.1:8000` by default.
 
-2. Clone and start AIRI separately (Node and pnpm versions should follow AIRI's current documentation):
+2. Clone and run AIRI separately following AIRI's documentation:
 
    ```bash
    git clone https://github.com/moeru-ai/airi.git
@@ -38,31 +38,24 @@ Riko FastAPI (/v1/chat/completions, /v1/models)
    pnpm dev
    ```
 
-3. In AIRI's onboarding or provider settings select **OpenAI Compatible** and use:
+3. In AIRI's provider settings, choose **OpenAI Compatible** and configure:
 
-   - Base URL: `http://127.0.0.1:8000/v1`
-   - API key: any non-empty value when `RIKO_API_KEY` is unset
-   - Model: use the model returned by `GET http://127.0.0.1:8000/v1/models`
+   - **Base URL:** `http://127.0.0.1:8000/v1`
+   - **API key:** any non-empty string when `KAGE_API_KEY` is unset (or the exact `KAGE_API_KEY` value when auth is enabled — accepted as a Bearer token)
+   - **Model:** the ID returned by `GET http://127.0.0.1:8000/v1/models`
 
-   If `RIKO_API_KEY` is set, enter that exact value as AIRI's API key. Riko accepts it as a Bearer token for OpenAI compatibility.
+## Remote or Container Deployments
 
-## Remote or container use
+Set `KAGE_ALLOWED_ORIGINS` to AIRI's public origin, serve both services over HTTPS, and always set `KAGE_API_KEY` before exposing Koe-no-Kage beyond localhost.
 
-Set `RIKO_ALLOWED_ORIGINS` to AIRI's public origin and put both applications behind HTTPS. Browser microphone access and many browser APIs require HTTPS outside localhost.
-
-Do not expose Riko publicly without setting `RIKO_API_KEY`.
-
-## Supported compatibility API
+## Supported Compatibility Endpoints
 
 - `GET /health`
 - `GET /v1/models`
-- `POST /v1/chat/completions`
-  - regular JSON completions
-  - server-sent-event streaming
-  - plain text and OpenAI structured text message content
+- `POST /v1/chat/completions` (standard JSON and SSE streaming, plain text and structured multimodal text/JPEG blocks)
 
-AIRI owns avatar rendering and its own speech pipeline. Riko's original `/chat`, `/voice`, `/audio`, and `/settings` APIs remain available to the bundled React client.
+AIRI handles its own avatar rendering and speech pipeline. Koe-no-Kage's native `/chat`, `/voice`, `/audio`, `/interrupt`, and `/settings` endpoints remain available for the bundled React stage.
 
 ## Attribution
 
-Project AIRI is copyright its contributors and distributed under the MIT License. No AIRI source is vendored by this integration; AIRI runs as an independently installed frontend and communicates through its documented OpenAI-compatible provider interface.
+Project AIRI is copyright its contributors and distributed under the MIT License. No AIRI source code is vendored in Koe-no-Kage.

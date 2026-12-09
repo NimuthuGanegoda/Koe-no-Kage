@@ -1,7 +1,5 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Navigate to the backend directory
-cd backend
-
-# Run the FastAPI server
+cd "$(dirname "$0")/backend"
 python3 api.py

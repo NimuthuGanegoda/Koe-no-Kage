@@ -13,10 +13,7 @@ class OpenAILLM(LLMProvider):
 
     def generate(self, messages: list, image_b64: str | None = None) -> str:
         try:
-            # Filter messages to ensure they match OpenAI format if needed
-            # (removing 'type' wrapping if it exists in the dicts from llm_scr.py)
-            # llm_scr.py uses specific structure: content: [{"type": "input_text", "text": ...}]
-            # OpenAI expects content to be string or list of blocks.
+            # Normalize structured content blocks into OpenAI chat message format.
 
             clean_messages = []
             for m in messages:

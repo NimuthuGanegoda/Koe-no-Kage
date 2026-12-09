@@ -43,7 +43,7 @@ def main():
     print("Complete sign-in in the browser, then return to this terminal.")
     result = subprocess.run(details["command"])
     if result.returncode == 0:
-        print(f"\nConnected. Select '{details['provider']}' in Riko's provider menu.")
+        print(f"\nConnected. Select '{details['provider']}' in Koe-no-Kage's provider selector.")
     return result.returncode
 
 

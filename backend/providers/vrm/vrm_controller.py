@@ -1,41 +1,43 @@
+"""3D VRM expression state controller for Koe-no-Kage."""
+
+from __future__ import annotations
+
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
 class VRMController:
-    """
-    Manages the 3D VRM model's state, including expressions (BlendShapes)
-    and basic procedural animations (breathing, blinking).
-    """
-    def __init__(self):
-        # Default neutral state
-        self.state = {
+    """Manages VRM avatar expression blendshapes and speaking state."""
+
+    def __init__(self) -> None:
+        self.state: dict[str, Any] = {
             "expression": "neutral",
             "mouth_open": 0.0,
             "look_at": [0, 0, 0],
-            "is_speaking": False
+            "is_speaking": False,
         }
 
-    def get_expression_from_text(self, text):
-        """
-        Heuristic to determine expression from Riko's response.
-        In an 'Elite' version, we'd use a classifier or the LLM's self-report.
-        """
-        text = text.lower()
-        if any(word in text for word in ["happy", "yay", "fun", "senpai!", "love"]):
+    def get_expression_from_text(self, text: str) -> str:
+        """Select a VRM blendshape preset based on dialogue cues."""
+        lowered = text.lower()
+        if any(
+            cue in lowered
+            for cue in ("happy", "delightful", "amusing", "splendid", "darling", "good boy", "love", "fun")
+        ):
             return "joy"
-        if any(word in text for word in ["sad", "sorry", "bad", "no..."]):
+        if any(cue in lowered for cue in ("sad", "sorry", "unfortunate", "pity", "regret")):
             return "sorrow"
-        if any(word in text for word in ["angry", "stop", "hmph", "baka"]):
+        if any(cue in lowered for cue in ("angry", "stop", "enough", "foolish", "bad boy", "hmph")):
             return "angry"
-        if any(word in text for word in ["surprise", "what?", "wow", "oh!"]):
+        if any(cue in lowered for cue in ("surprise", "my my", "oh?", "what?", "unexpected", "wow")):
             return "surprised"
         return "neutral"
 
-    def get_vrm_state(self):
+    def get_vrm_state(self) -> dict[str, Any]:
         return self.state
 
-    def update_vrm_state(self, riko_response):
-        self.state["expression"] = self.get_expression_from_text(riko_response)
-        # We can also handle procedural data here
+    def update_vrm_state(self, response_text: str) -> dict[str, Any]:
+        self.state["expression"] = self.get_expression_from_text(response_text)
         return self.state

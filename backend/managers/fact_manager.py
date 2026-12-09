@@ -23,7 +23,7 @@ class FactManager:
         if os.path.exists(self.storage_path):
             with open(self.storage_path, "r") as f:
                 return json.load(f)
-        return {"name": "Senpai", "interests": [], "important_dates": {}, "notes": {}}
+        return {"name": "User", "interests": [], "important_dates": {}, "notes": {}}
 
     def _save_facts(self):
         with open(self.storage_path, "w") as f:

@@ -61,7 +61,7 @@ class HardwareDetector:
             self.modern_cpu = True
             self.device_priority.append("cpu_modern")
         else:
-            logger.warning("Legacy CPU detected. Using Maximum Compatibility Potato Mode 🥔")
+            logger.warning("Legacy CPU detected. Using Lite Compatibility Mode.")
             self.modern_cpu = False
             self.device_priority.append("cpu_legacy")
 

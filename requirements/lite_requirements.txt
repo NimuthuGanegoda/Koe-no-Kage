@@ -1,4 +1,4 @@
-# Minimal requirements for potato systems
+# Minimal requirements for Koe-no-Kage Lite Mode
 numpy<2.0
 PyYAML
 requests

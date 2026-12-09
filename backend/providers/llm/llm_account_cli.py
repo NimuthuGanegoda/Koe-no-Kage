@@ -31,7 +31,7 @@ class ClaudeAccountLLM(LLMProvider):
     def generate(self, messages: list, image_b64: str | None = None) -> str:
         if image_b64:
             messages = [*messages, {"role": "system", "content": "A screen image was available but the account CLI adapter currently supports text only."}]
-        with tempfile.TemporaryDirectory(prefix="riko-claude-") as workdir:
+        with tempfile.TemporaryDirectory(prefix="kage-claude-") as workdir:
             result = subprocess.run(
                 [
                     "claude", "-p", _transcript(messages), "--model", self.model_name,
@@ -65,7 +65,7 @@ class ChatGPTAccountLLM(LLMProvider):
                 "--output-last-message", output_path, "--model", self.model_name,
                 _transcript(messages),
             ]
-            with tempfile.TemporaryDirectory(prefix="riko-codex-") as workdir:
+            with tempfile.TemporaryDirectory(prefix="kage-codex-") as workdir:
                 subprocess.run(
                     command,
                     check=True,

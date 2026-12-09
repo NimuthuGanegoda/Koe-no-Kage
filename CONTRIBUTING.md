@@ -1,32 +1,33 @@
-# Contributing to Project Riko
+# Contributing to Koe-no-Kage
 
-This is a small, mostly solo project — this doc is intentionally short.
+This is a focused, modular project — keep contributions clean, scoped, and well-tested.
 
-## Running it locally
+## Local Setup
 
-See the [README](README.md) for the full setup/install guide (backend, client, hardware detection, GPT-SoVITS).
+See [README.md](README.md) for installation, provider credentials, voice reference setup, and hardware acceleration details.
 
-## Running tests
+## Running Checks
+
+Backend linting and unit tests (no GPU, models, or API keys required):
 
 ```bash
-pip install pytest pillow
+pip install flake8 pytest pillow pyyaml requests
+flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=client
 pytest tests/
 ```
 
-The suite covers `backend/managers/action_manager.py`, `backend/managers/fact_manager.py`, and `backend/core/vision_manager.py` — the pieces most exposed to untrusted input (LLM output, user text). It does not require GPU, models, or API keys.
-
-For the client:
+Web client type-checking and production build:
 
 ```bash
 cd client
-nvm use          # Node 20+ required, see client/.nvmrc
+nvm use          # Node 20+ required (see client/.nvmrc)
 npm install
 npx tsc --noEmit
 npm run build
 ```
 
-## Before opening a PR
+## Guidelines
 
-- Run the tests above and make sure they pass.
-- Keep changes scoped — this repo has a history of half-finished features shipping as if they were complete (see `docs/DEPLOYMENT.md` and past audits); if you're adding a feature, wire it end to end or clearly flag what's a stub.
-- If you touch `backend/managers/action_manager.py` or anything that executes LLM-decided actions, keep the allowlist/validation pattern already there — don't reintroduce passing LLM output straight to a shell.
+- Run both backend and client checks before opening a PR.
+- Wire new features end-to-end or clearly document optional external services (such as GPT-SoVITS).
+- Preserve strict security boundaries: keep the `ALLOWED_APPS` / `shell=False` allowlist in `backend/managers/action_manager.py`, untrusted-data framing in `backend/managers/fact_manager.py`, JPEG validation in `backend/core/vision_manager.py`, and server-side-only provider credentials.

@@ -31,7 +31,7 @@ def test_launch_app_rejects_non_string_input():
 def test_parse_and_execute_strips_action_tag_from_text():
     manager = ActionManager()
     clean_text, result = manager.parse_and_execute(
-        'Sure senpai! [ACTION: {"action": "get_time", "param": ""}]'
+        'Very well, darling! [ACTION: {"action": "get_time", "param": ""}]'
     )
     assert "[ACTION" not in clean_text
     assert result is not None

@@ -1,171 +1,157 @@
+"""Terminal voice and text companion runner for Koe-no-Kage."""
+
+from __future__ import annotations
+
+import argparse
 import json
 import logging
 import os
-
-# Fix path to allow importing from backend
 import sys
 import uuid
 from pathlib import Path
+from typing import Any
 
-import pyperclip
-import yaml
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-
-from core.hardware import HardwareDetector
-from managers.memory_manager import MemoryManager
-from managers.model_manager import ModelManager
+from core.kage_engine import KageEngine
 from providers.asr.asr_continuous import listen_continuously, listen_for_wake_word
-from providers.asr.asr_factory import ASRFactory
-from providers.llm.llm_factory import LLMFactory
-from providers.tts.sovits_ping import play_audio, sovits_gen
+from providers.asr.audio_capture import record_push_to_talk
+from providers.tts.voice_synth import play_audio, synthesize_speech
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-print(' \n ========= Starting Chat... ================ \n')
 
-# Load Config - Adjusted for new location
-CONFIG_PATH = os.path.join(os.path.dirname(__file__), '..', 'configs', 'character_config.yaml')
-with open(CONFIG_PATH, 'r') as f:
-    config = yaml.safe_load(f)
+def _load_history(history_file: Path, default_prompt: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if history_file.exists():
+        with open(history_file, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    return list(default_prompt)
 
-# Hardware Detection
-detector = HardwareDetector()
-hw_config = detector.get_hardware_config()
-logger.info(f"Hardware Config: {hw_config}")
 
-backend = config.get('backend_preference', 'auto')
-if backend == 'auto':
-    backend = hw_config['backend']
-logger.info(f"Selected Backend: {backend}")
+def _save_history(history_file: Path, history: list[dict[str, Any]]) -> None:
+    history_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(history_file, "w", encoding="utf-8") as handle:
+        json.dump(history, handle, indent=2)
 
-# Initialize ASR
-asr_path = config.get('local_asr_path', 'base.en')
-try:
-    asr = ASRFactory.create_asr(backend, asr_path)
-except Exception as e:
-    logger.error(f"Failed to initialize ASR: {e}")
-    exit(1)
 
-# Initialize LLM
-mm = ModelManager()
-llm_path = config.get('local_llm_path', 'models/riko-llm')
+def _capture_voice_input(
+    engine: KageEngine,
+    audio_dir: Path,
+    push_to_talk: bool,
+    wake_word_enabled: bool,
+) -> str | None:
+    recording_path = audio_dir / "conversation.wav"
+    if engine.asr is None:
+        raise RuntimeError("Server-side ASR is disabled in character_config.yaml; run with --text instead.")
 
-# Determine LLM Backend
-llm_backend = config.get('llm_provider', 'auto')
+    if push_to_talk:
+        clip = record_push_to_talk(recording_path)
+        return engine.asr.transcribe(clip) if clip else None
 
-if llm_backend == 'auto':
-    if backend == 'cuda':
-        llm_backend = "openai"
-    elif backend == 'openvino':
-        llm_backend = "openvino"
-    elif backend in ['mps', 'rocm', 'cpu_modern']:
-        llm_backend = "llama_cpp"
-    else:
-        llm_backend = "cpu_legacy"
+    if wake_word_enabled:
+        _, leftover = listen_for_wake_word(
+            engine.asr,
+            wake_word=engine.wake_word,
+            output_file=recording_path,
+            companion_name=engine.companion_name,
+        )
+        if leftover:
+            return leftover
 
-if llm_backend in ["openvino", "cpu_legacy", "llama_cpp"]:
-    real_llm_path = mm.find_model(llm_path, llm_backend)
-else:
-    real_llm_path = config['model']
+    clip = listen_continuously(
+        output_file=recording_path,
+        companion_name=engine.companion_name,
+        wake_word=engine.wake_word,
+    )
+    return engine.asr.transcribe(clip) if clip else None
 
-# Get API Keys
-api_key = config.get('OPENAI_API_KEY')
-if llm_backend == "gemini":
-    api_key = config.get('GEMINI_API_KEY')
 
-logger.info(f"Initializing LLM: {llm_backend} with {real_llm_path}")
-try:
-    llm = LLMFactory.create_llm(llm_backend, real_llm_path, api_key=api_key, openvino_device=hw_config.get('openvino_device', 'CPU'))
-except Exception as e:
-    logger.error(f"Failed to initialize LLM: {e}")
-    exit(1)
+def run_session(text_only: bool = False, push_to_talk: bool = False, config_path: str | None = None) -> None:
+    engine = KageEngine(config_path=config_path)
+    companion = engine.companion_name
+    history_file = Path(engine.config.get("history_file", "chat_history.json"))
+    wake_word_enabled = bool(engine.config.get("wake_word_enabled", False))
+    audio_dir = Path("audio")
+    audio_dir.mkdir(parents=True, exist_ok=True)
 
-# Wake-word ("Cortana mode") - opt-in
-WAKE_WORD_ENABLED = config.get('wake_word_enabled', False)
-WAKE_WORD = config.get('wake_word', 'riko')
+    print(f"\n========= Koe-no-Kage ({companion}) =========\n")
+    if text_only:
+        print("Text mode active. Type 'quit' to exit or 'clear' to reset history.")
 
-# History Management
-HISTORY_FILE = config['history_file']
-SYSTEM_PROMPT = [{"role": "system", "content": config['presets']['default']['system_prompt']}]
-memory_db = MemoryManager(db_path="chroma_db")
-
-def load_history():
-    if os.path.exists(HISTORY_FILE):
-        with open(HISTORY_FILE, "r") as f:
-            return json.load(f)
-    return list(SYSTEM_PROMPT)
-
-def save_history(history):
-    with open(HISTORY_FILE, "w") as f:
-        json.dump(history, f, indent=2)
-
-while True:
-    conversation_recording = Path("audio") / "conversation.wav"
-    conversation_recording.parent.mkdir(parents=True, exist_ok=True)
+    messages = _load_history(history_file, engine.system_prompt)
 
     try:
-        if WAKE_WORD_ENABLED:
-            _, leftover = listen_for_wake_word(
-                asr, wake_word=WAKE_WORD, output_file=str(conversation_recording)
-            )
-            if leftover:
-                user_spoken_text = leftover
-            else:
-                if not listen_continuously(str(conversation_recording)):
-                    continue
-                user_spoken_text = asr.transcribe(str(conversation_recording))
-        else:
-            if not listen_continuously(str(conversation_recording)):
+        while True:
+            try:
+                if text_only:
+                    user_text = input("\nYou: ").strip()
+                    if user_text.lower() in {"quit", "exit", "q"}:
+                        print(f"{companion}: Until next time, darling.")
+                        break
+                    if user_text.lower() in {"clear", "reset"}:
+                        if history_file.exists():
+                            history_file.unlink()
+                        messages = list(engine.system_prompt)
+                        print("History cleared.")
+                        continue
+                else:
+                    user_text = _capture_voice_input(
+                        engine,
+                        audio_dir=audio_dir,
+                        push_to_talk=push_to_talk,
+                        wake_word_enabled=wake_word_enabled,
+                    )
+                    if user_text:
+                        print(f"You: {user_text}")
+            except KeyboardInterrupt:
+                print(f"\n{companion}: Leaving so soon? Very well.")
+                break
+            except Exception as exc:
+                logger.error("Input capture failed: %s", exc)
                 continue
-            user_spoken_text = asr.transcribe(str(conversation_recording))
-        print(f"User: {user_spoken_text}")
-    except Exception as e:
-        logger.error(f"Recording/transcription failed: {e}")
-        continue
 
-    if not user_spoken_text:
-        continue
+            if not user_text:
+                continue
 
-    messages = load_history()
-    past_context = memory_db.get_context(user_spoken_text, n_results=3)
-    if past_context:
-        context_msg = f"Relevant past memories:\n{past_context}\n\nUser's current message: {user_spoken_text}"
-        messages.append({"role": "user", "content": context_msg})
-    else:
-        messages.append({"role": "user", "content": user_spoken_text})
+            print(f"{companion} is thinking...")
+            try:
+                response, messages = engine.chat(
+                    user_text,
+                    history=messages,
+                    use_memory=True,
+                    use_clipboard=True,
+                )
+                print(f"{companion}: {response}")
+                _save_history(history_file, messages)
+            except Exception as exc:
+                logger.error("Response generation failed: %s", exc)
+                continue
 
-    print("Riko is thinking...")
-    
-    try:
-        clip_text = pyperclip.paste()
-        if clip_text and clip_text.strip():
-            messages.append({"role": "system", "content": f"[System: The user's current clipboard contains: '{clip_text[:500]}']"})
-    except Exception:
-        pass
+            if not text_only:
+                output_wav = audio_dir / f"kage_output_{uuid.uuid4().hex}.wav"
+                try:
+                    generated = synthesize_speech(response, output_wav)
+                    if generated:
+                        play_audio(generated)
+                except Exception as exc:
+                    logger.error("Voice playback failed: %s", exc)
+                finally:
+                    for fp in audio_dir.glob("*.wav"):
+                        if fp.is_file():
+                            fp.unlink(missing_ok=True)
+    finally:
+        engine.close()
 
-    try:
-        response = llm.generate(messages)
-        print(f"Riko: {response}")
-    except Exception as e:
-        logger.error(f"LLM Generation failed: {e}")
-        continue
 
-    messages.append({"role": "assistant", "content": response})
-    save_history(messages)
-    memory_db.add_memory(user_spoken_text, "user")
-    memory_db.add_memory(response, "assistant")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Koe-no-Kage terminal companion")
+    parser.add_argument("--text", action="store_true", help="Run in keyboard text-only mode")
+    parser.add_argument("--ptt", action="store_true", help="Use push-to-talk instead of continuous VAD")
+    parser.add_argument("--config", default=None, help="Path to a custom character YAML config")
+    args = parser.parse_args()
+    run_session(text_only=args.text, push_to_talk=args.ptt, config_path=args.config)
 
-    uid = uuid.uuid4().hex
-    filename = f"output_{uid}.wav"
-    output_wav_path = Path("audio") / filename
-    output_wav_path.parent.mkdir(parents=True, exist_ok=True)
 
-    try:
-        gen_aud_path = sovits_gen(response, str(output_wav_path))
-        play_audio(str(output_wav_path))
-    except Exception as e:
-        logger.error(f"TTS failed: {e}")
-
-    [fp.unlink() for fp in Path("audio").glob("*.wav") if fp.is_file()]
+if __name__ == "__main__":
+    main()

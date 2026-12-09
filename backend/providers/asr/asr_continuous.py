@@ -1,80 +1,98 @@
+"""Continuous voice-activity detection and wake-word listening for Koe-no-Kage."""
+
+from __future__ import annotations
+
 import os
 import queue
+from pathlib import Path
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
 
 
-def listen_continuously(output_file="recording.wav", samplerate=16000, threshold=0.015, silence_duration=1.5):
-    """
-    Listens continuously and starts recording when audio volume exceeds threshold.
-    Stops recording after silence_duration seconds of silence and saves to output_file.
-    """
-    print("\n👂 Riko is listening in the background... (Say 'Riko' to wake her up)")
-    
-    q = queue.Queue()
+def listen_continuously(
+    output_file: str | os.PathLike[str] = "recording.wav",
+    samplerate: int = 16000,
+    threshold: float = 0.015,
+    silence_duration: float = 1.5,
+    companion_name: str = "Miko",
+    wake_word: str = "miko",
+) -> str | None:
+    """Listen continuously and save a clip once voice energy rises and settles."""
+    print(f"\nListening for {companion_name}... (say '{wake_word}' to summon)")
 
-    def callback(indata, frames, time, status):
-        # This is called for each audio block
-        if status:
-            pass # ignore status for now to avoid console spam
-        q.put(indata.copy())
+    audio_queue: queue.Queue[np.ndarray] = queue.Queue()
 
-    recording = []
+    def _callback(indata: np.ndarray, _frames: int, _time: object, _status: object) -> None:
+        audio_queue.put(indata.copy())
+
+    recording: list[np.ndarray] = []
     is_recording = False
     silence_frames = 0
-    # Approximate number of blocks for silence duration
     blocksize = 1024
     silence_limit = int((samplerate / blocksize) * silence_duration)
 
-    # Start audio stream
-    with sd.InputStream(samplerate=samplerate, channels=1, callback=callback, blocksize=blocksize):
+    with sd.InputStream(
+        samplerate=samplerate,
+        channels=1,
+        callback=_callback,
+        blocksize=blocksize,
+    ):
         while True:
-            data = q.get()
-            # Calculate Root Mean Square (RMS) for energy/volume
-            rms = np.sqrt(np.mean(data**2))
-            
+            data = audio_queue.get()
+            rms = float(np.sqrt(np.mean(data**2)))
+
             if not is_recording:
                 if rms > threshold:
                     is_recording = True
                     recording.append(data)
-                    print("🎙️ Voice detected, recording...", end="\r")
+                    print("Voice detected, recording...", end="\r")
             else:
                 recording.append(data)
                 if rms < threshold:
                     silence_frames += 1
                 else:
                     silence_frames = 0
-                
+
                 if silence_frames > silence_limit:
                     break
 
-    print("⏹️  Finished hearing command. Processing...      ")
-    
-    if os.path.exists(output_file):
-        os.remove(output_file)
-        
+    print("Processing utterance...          ")
+
+    destination = Path(output_file)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        destination.unlink()
+
     if not recording:
         return None
 
     audio_data = np.concatenate(recording, axis=0)
-    sf.write(output_file, audio_data, samplerate)
-    return output_file
+    sf.write(str(destination), audio_data, samplerate)
+    return str(destination)
 
 
-def listen_for_wake_word(asr_provider, wake_word="riko", output_file="recording.wav",
-                          samplerate=16000, threshold=0.015, silence_duration=1.0):
-    """
-    Records short utterances (via listen_continuously) in a loop and transcribes
-    each with the given ASR provider, discarding any clip that doesn't contain
-    the wake word. Returns (True, leftover_text_or_None) once the wake word is
-    heard -- leftover_text is whatever was said after the wake word in the same
-    breath (e.g. "riko what time is it" -> "what time is it"), or None if only
-    the wake word itself was spoken.
-    """
+def listen_for_wake_word(
+    asr_provider,
+    wake_word: str = "miko",
+    output_file: str | os.PathLike[str] = "recording.wav",
+    samplerate: int = 16000,
+    threshold: float = 0.015,
+    silence_duration: float = 1.0,
+    companion_name: str = "Miko",
+) -> tuple[bool, str | None]:
+    """Listen in a loop until the configured wake word is transcribed."""
+    target = wake_word.lower()
     while True:
-        clip = listen_continuously(output_file, samplerate, threshold, silence_duration)
+        clip = listen_continuously(
+            output_file=output_file,
+            samplerate=samplerate,
+            threshold=threshold,
+            silence_duration=silence_duration,
+            companion_name=companion_name,
+            wake_word=wake_word,
+        )
         if not clip:
             continue
 
@@ -83,6 +101,6 @@ def listen_for_wake_word(asr_provider, wake_word="riko", output_file="recording.
             continue
 
         lowered = text.lower()
-        if wake_word.lower() in lowered:
-            leftover = lowered.split(wake_word.lower(), 1)[1].strip(" ,.:!?")
+        if target in lowered:
+            leftover = lowered.split(target, 1)[1].strip(" ,.:!?")
             return True, (leftover or None)

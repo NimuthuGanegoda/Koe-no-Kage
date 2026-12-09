@@ -1,17 +1,15 @@
-# Single-user deployment: backend + Caddy reverse proxy.
-# See docs/DEPLOYMENT.md before running this -- in particular the
-# GPT-SoVITS reachability section (network_mode/host.docker.internal choice)
-# and building client/dist before `docker compose up`.
+# Single-user Koe-no-Kage deployment: FastAPI backend + Caddy reverse proxy.
+# See docs/DEPLOYMENT.md for GPT-SoVITS reachability and building client/dist.
 
 services:
   backend:
     build: .
     env_file: .env
     environment:
-      - RIKO_HOST=0.0.0.0
+      - KAGE_HOST=0.0.0.0
     volumes:
       - ./configs:/app/configs:ro
-      - riko_audio:/app/backend/audio
+      - kage_audio:/app/backend/audio
     restart: unless-stopped
 
   caddy:
@@ -29,6 +27,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  riko_audio:
+  kage_audio:
   caddy_data:
   caddy_config:

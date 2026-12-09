@@ -1,0 +1,31 @@
+# Lightweight CPU-only configuration for low-resource machines.
+OPENAI_API_KEY: "YOUR_OPENAI_API_KEY"
+GEMINI_API_KEY: "YOUR_GEMINI_API_KEY"
+ANTHROPIC_API_KEY: "YOUR_ANTHROPIC_API_KEY"
+history_file: chat_history_lite.json
+
+companion_name: "Miko"
+
+# Cloud-offloaded defaults keep RAM/CPU usage minimal.
+llm_provider: "gemini"
+model: "gemini-2.5-flash"
+
+local_llm_path: "models/tiny-llm"
+local_asr_path: "tiny.en"
+backend_preference: "cpu_legacy"
+asr_enabled: false
+
+wake_word_enabled: false
+wake_word: "miko"
+
+presets:
+  default:
+    system_prompt: |
+      You are Yae Miko ("Miko"), the voice of Koe-no-Kage.
+      Speak with poised, witty elegance. Keep replies concise and crisp.
+
+tts_config:
+  text_lang: en
+  prompt_lang: en
+  ref_audio_path: "REPLACE_WITH_ABSOLUTE_PATH_TO/character_files/voice_reference.wav"
+  prompt_text: "Right here, right now. Tell me what you are working on."

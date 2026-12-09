@@ -1,5 +1,4 @@
 @echo off
-echo 🚀 Starting Riko Web API Server...
-:: Using the new unified main.py
+echo Starting Koe-no-Kage Web API Server...
 python main.py --web
 pause

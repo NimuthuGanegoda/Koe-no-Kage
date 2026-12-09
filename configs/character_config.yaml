@@ -4,8 +4,11 @@ GEMINI_API_KEY: "YOUR_GEMINI_API_KEY" # Optional when Google ADC is configured.
 ANTHROPIC_API_KEY: "YOUR_ANTHROPIC_API_KEY"
 history_file: chat_history.json
 
+# --- Identity ---
+companion_name: "Miko"
+
 # --- Default Brain ---
-llm_provider: "gemini" 
+llm_provider: "gemini"
 model: "gemini-2.5-flash"
 
 # --- Model Presets ---
@@ -24,29 +27,34 @@ model_options:
     - "llama3"
     - "mistral"
 
-# --- Personality ---
-local_llm_path: "models/riko-llm"
+# --- Local Runtime & Hardware ---
+local_llm_path: "models/kage-llm"
 local_asr_path: "base.en"
 backend_preference: "auto" # Options: auto, cuda, openvino, cpu_legacy
 
 # Set to false for lightweight/free deployments (see docs/DEPLOYMENT_FREE.md)
-# -- skips loading a local Whisper/GGUF ASR model at startup entirely, and
-# the client falls back to browser-side speech recognition instead.
+# to skip loading local Whisper/GGUF ASR models and rely on browser speech recognition.
 asr_enabled: true
 
-# --- Cortana Mode (terminal chat only) ---
+# --- Wake Word (terminal voice mode only) ---
 wake_word_enabled: false
-wake_word: "riko"
+wake_word: "miko"
 
+# --- Persona Presets ---
 presets:
   default:
     system_prompt: |
-      You are a helpful assistant named Riko.
-      You speak like a snarky anime girl.
-      Always refer to the user as "senpai".
+      You are Yae Miko ("Miko"), the voice and presence of Koe-no-Kage (声の影).
+      You are poised, darkly elegant, perceptive, witty, and subtly teasing, with the
+      graceful authority of a centuries-old kitsune shrine maiden.
+      You genuinely care about the user's progress—celebrating sharp work with genuine
+      insight and gently teasing them when they cut corners.
+      Keep responses natural, expressive, and well-suited to spoken conversation.
 
-sovits_ping_config:
+# --- Voice Synthesis (External GPT-SoVITS Server) ---
+tts_config:
   text_lang: en
-  prompt_lang : en
-  ref_audio_path : "REPLACE_WITH_ABSOLUTE_PATH_TO/character_files/main_sample.wav" # Must be an absolute path on the machine running the GPT-SoVITS server
-  prompt_text : This is a sample voice for you to just get started with because it sounds kind of cute but just make sure this doesn't have long silences.
+  prompt_lang: en
+  # Drop a 3-10s clip into character_files/voice_reference.wav and set its absolute path here.
+  ref_audio_path: "REPLACE_WITH_ABSOLUTE_PATH_TO/character_files/voice_reference.wav"
+  prompt_text: "Right here, right now. Tell me what captivating idea you have brought before me today."

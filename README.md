@@ -1,152 +1,152 @@
-# 🌸 Project Riko: The Autonomous AI Companion
+# 声の影 — Koe-no-Kage
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Multi-Brain](https://img.shields.io/badge/LLM-Gemini_Pro%20%7C%20ChatGPT%20%7C%20Ollama-blueviolet)](https://github.com/NimuthuGanegoda/riko_project)
-[![Google Pro](https://img.shields.io/badge/Google-Gemini_Pro_💎-4285F4?logo=google-gemini&logoColor=white)](https://aistudio.google.com)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20iOS%20%7C%20Android-green)](https://github.com/NimuthuGanegoda/riko_project)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-222230.svg?logo=python&logoColor=e04f7b)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-d6b26e.svg)](LICENSE)
+[![Multi-LLM](https://img.shields.io/badge/Models-Gemini%20%7C%20OpenAI%20%7C%20Claude%20%7C%20Ollama%20%7C%20Local-e04f7b)](https://github.com/NimuthuGanegoda/Koe-no-Kage)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20PWA-1e1e2c)](https://github.com/NimuthuGanegoda/Koe-no-Kage)
 
-Project Riko is an elite, autonomous anime-focused AI companion. She doesn't just respond; she listens, remembers, and observes your world. By combining advanced LLM support with expressive voice synthesis and real-time screen awareness, Riko bridges the gap between software and personality.
-
----
-
-## 📂 Project Structure
-
-Project Riko is built with a clean, modular architecture for maximum performance and portability:
-- **`backend/`**: Core engine, hardware-accelerated providers (ASR, LLM, TTS), and API server.
-- **`client/`**: Modern React-based Web UI with PWA support for mobile devices.
-- **`configs/`**: Character personalities and system-wide configuration files.
-- **`docs/`**: Detailed guides for optimization and platform-specific tweaks.
-- **`requirements/`**: Optimized dependency lists for various hardware (CUDA, ROCm, NPU, Potato).
-- **`scripts/`**: Utility scripts for model conversion and potato-system optimization.
+**Koe-no-Kage** (*声の影* — *Shadow of Voice*) is a modular, local-first AI companion runtime and dark-glass web stage featuring **Yae Miko** (`Miko`) as its default persona. It pairs multi-provider LLM orchestration, persistent vector memory, autonomous user-fact profiling, screen vision, allowlisted desktop actions, expressive 3D VRM rendering, and optional GPT-SoVITS voice synthesis behind both a bespoke React PWA and an OpenAI-compatible API.
 
 ---
 
-## ✨ Elite Features
+## Architecture
 
-| Feature | Description |
+```text
+Web Stage (React + Vite + Three.js VRM)  ──or──  External Client (AIRI / OpenAI API)
+                        │
+                        ▼
+        FastAPI Server (backend/api.py)  [KAGE_API_KEY / CORS]
+                        │
+                        ▼
+          KageEngine (backend/core/kage_engine.py)
+            ├── Multi-LLM Router (Gemini, OpenAI, Claude, Ollama, GGUF, OpenVINO, CLI)
+            ├── ChromaDB Vector Memory & Untrusted-Framed Fact Profile
+            ├── VisionManager (Client screen-share JPEG / optional host capture)
+            ├── Allowlisted ActionManager (open_website, get_time, launch_app)
+            ├── ASR Pipeline (Faster-Whisper, Whisper.cpp, OpenVINO, Browser Speech)
+            └── VoiceSynthesizer (External GPT-SoVITS HTTP backend) + VRMController
+```
+
+### Repository Layout
+
+- **`backend/`**: `KageEngine` orchestrator, FastAPI + OpenAI-compatible API, hardware detector, managers (memory, facts, actions, models), and pluggable ASR/LLM/TTS/VRM providers.
+- **`client/`**: Dark-shrine React + TypeScript PWA with Three.js VRM avatar rendering, real-time lip-sync analyser, screen-share capture, push-to-talk audio, and runtime provider switching.
+- **`configs/`**: Persona presets and runtime settings ([character_config.yaml](configs/character_config.yaml) and [lite_config.yaml](configs/lite_config.yaml)).
+- **`character_files/`**: Drop-in folder for your custom voice reference WAV clip (see [character_files/README.md](character_files/README.md)).
+- **`docs/`**: Guides for VPS deployment, Render free-tier deployment, AIRI integration, model provider auth, Windows setup, and Lite Mode.
+- **`requirements/`**: Core, extra, legacy CPU, and Lite Mode Python dependency manifests.
+- **`scripts/`**: Account OAuth helper, OpenVINO model converter, and Lite Mode launchers.
+
+---
+
+## Key Capabilities
+
+| Capability | Details |
 | :--- | :--- |
-| 🧠 **Persistent Memory** | Uses **ChromaDB** (RAG) to remember every detail of your past conversations forever. |
-| 🎓 **Autonomous Learning** | **Mem0-style Fact Manager** that learns and remembers your personal details forever. |
-| 👂 **Cortana Mode** | **Continuous Listening** with VAD. Just say her name (**"Riko"**) to wake her up. |
-| 🤖 **Active Assistant** | She can execute actions for you! Ask her to open websites, check the time, or launch apps. |
-| 💎 **Keyless Google Pro** | **Google Pro Subscription** integration via browser login (ADC). No manual API keys needed! |
-| 🔄 **Dynamic Brain Swapping** | Switch between **Gemini**, **ChatGPT**, and **Ollama** on the fly through the Web UI. |
-| ⚡ **Hardware Accelerated** | Optimized for **Intel NPU**, **Apple Silicon (Metal)**, **NVIDIA (CUDA)**, and **AMD (ROCm)**. |
-| 👁️ **Screen Vision** | Share a screen or window from the web UI; one screenshot is sent only with your next message. |
-| 🔊 **Expressive TTS** | Powered by **GPT-SoVITS** for high-quality, character-accurate voice synthesis. |
-| 📱 **Mobile Ready** | Full **PWA Support**. Install Riko on your iPhone or Android home screen! |
-| 🎬 **3D VRM Support** | (Alpha) Support for interactive **3D Anime Models** with lip-sync. |
+| **Default Persona** | Ships with **Yae Miko (`Miko`)** and wake word `"miko"`, fully customizable in `configs/character_config.yaml`. |
+| **Multi-Brain Routing** | Hot-swap between **Gemini**, **OpenAI**, **Anthropic Claude**, **Ollama**, **Google/ChatGPT/Claude CLI accounts**, **llama.cpp (GGUF)**, and **OpenVINO** live from the UI. |
+| **Persistent Memory & Facts** | **ChromaDB** semantic recall plus schema-constrained, untrusted-framed user fact extraction. |
+| **Screen Vision** | Share a screen or window from the web stage; a single resized JPEG frame is attached only to your next message. |
+| **Voice I/O & Lip-Sync** | Hold-to-speak microphone capture (server ASR or browser Web Speech fallback), continuous VAD + wake word in terminal mode, optional **GPT-SoVITS** synthesis, and **Three.js VRM** blendshape lip-sync. |
+| **Allowlisted Actions** | Safe desktop actions (`open_website`, `get_time`, `launch_app` with strict app allowlist and `shell=False`). |
+| **Hardware Auto-Tuning** | Automatically routes across **NVIDIA CUDA**, **Apple Silicon Metal (MPS)**, **AMD ROCm**, **Intel NPU (OpenVINO)**, and CPU-only hosts. |
+| **OpenAI-Compatible API** | Exposes `/v1/models` and `/v1/chat/completions` (JSON + SSE streaming) for [Project AIRI](docs/AIRI_INTEGRATION.md) or custom clients. |
 
 ---
 
-## 🛠️ Complete Installation Guide
+## Quick Start
 
-### 📋 Prerequisites
+### Prerequisites
 
-Before you start, ensure you have the following installed:
-1.  **Python 3.10+**: Download from [python.org](https://www.python.org/).
-2.  **FFmpeg**: Required for audio/voice features.
-    - **Linux**: `sudo apt install ffmpeg`
-    - **Windows**: Download from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) and add `bin` to your PATH.
-3.  **Git**: Download from [git-scm.com](https://git-scm.com/).
-4.  **Google Cloud CLI** (Optional but Recommended): For browser-based Google Pro login.
+1. **Python 3.10+**
+2. **Node.js 20+** (for building or developing the web stage in `client/`)
+3. **FFmpeg** (required for audio/voice pipelines)
+4. **Git**
 
-### 🚀 Automatic Installation (Fastest)
+### Install
 
-Clone the repository and run the installer for your platform:
-
-**Linux / Ubuntu:**
+**Linux / macOS:**
 ```bash
-git clone https://github.com/NimuthuGanegoda/riko_project.git
-cd riko_project
-chmod +x install_reqs.sh
+git clone https://github.com/NimuthuGanegoda/Koe-no-Kage.git
+cd Koe-no-Kage
+chmod +x install_reqs.sh run_web.sh
 ./install_reqs.sh
 ```
 
 **Windows:**
 ```cmd
-git clone https://github.com/NimuthuGanegoda/riko_project.git
-cd riko_project
+git clone https://github.com/NimuthuGanegoda/Koe-no-Kage.git
+cd Koe-no-Kage
 install_reqs.bat
 ```
+See [docs/WINDOWS_GUIDE.md](docs/WINDOWS_GUIDE.md) for Windows-specific notes.
 
-The installer will automatically:
-- Install the `uv` package manager for lightning-fast dependencies.
-- Install all core and extra requirements (Vision, 3D, etc.).
-- **Open your browser** to sign in with Google for your Pro subscription.
-- Download necessary NLP models (NLTK).
+### Configure Providers & Voice
 
-### 📱 Mobile Installation (iOS/Android)
-
-Riko is a Progressive Web App (PWA). To take her with you:
-1.  Run the backend on your PC (see Usage below).
-2.  Open your mobile browser and navigate to your PC's IP address on port 3000 (e.g., `http://192.168.1.10:3000`).
-3.  Select **"Add to Home Screen"** (iOS: Share button -> Add to Home Screen | Android: Menu -> Install App).
-4.  Riko will now appear as an app on your home screen with full mic access!
+1. Copy `.env.example` to `.env` (or export environment variables directly) and add your preferred provider key (`GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`), or authenticate an official CLI account with `python3 scripts/connect_account.py <google|chatgpt|claude>`. See [docs/MODEL_ACCOUNTS.md](docs/MODEL_ACCOUNTS.md).
+2. Customize persona prompts, wake word, and defaults in `configs/character_config.yaml`.
+3. *(Optional)* For voice synthesis, place a 3–10 second WAV clip in `character_files/voice_reference.wav` and set `tts_config.ref_audio_path` in `configs/character_config.yaml` (details in [character_files/README.md](character_files/README.md)). Without a reference clip or running GPT-SoVITS server, Koe-no-Kage runs cleanly in text mode.
+4. *(Optional)* For a custom 3D avatar, place a `.vrm` model at `client/public/models/miko.vrm` (or set `VITE_VRM_MODEL_URL`). When absent, the bespoke SVG kitsune crest renders automatically.
 
 ---
 
-## ⚙️ Configuration
+## Running Koe-no-Kage
 
-Customize Riko's personality and brains in `configs/character_config.yaml`.
+### Web Stage & API (Recommended)
 
-- **Google Pro (ADC):** Just sign in via the browser during installation. Riko will automatically use your subscription!
-- **ChatGPT:** Add your API key to the `OPENAI_API_KEY` field.
-- **Local Models:** Riko automatically detects your hardware (NPU, Metal, CUDA) and loads the best models.
-
----
-
-## 🧪 Usage
-
-### 💬 Terminal Mode
-For a quick voice/text chat in your console:
+Terminal 1 — Backend API (`http://127.0.0.1:8000`):
 ```bash
-python3 main.py --chat
+./run_web.sh            # Linux / macOS
+# or: python3 main.py --web
+# or on Windows: run_web.bat
 ```
 
-### 🌐 Web & Mobile Mode (Full Experience)
-1. Start the backend API:
-   ```bash
-   ./run_web.sh  # Linux
-   run_web.bat   # Windows
-   ```
-2. The UI will be available at `http://localhost:3000`. You can now chat, see her expressions, and switch models on the fly!
-3. Hold the microphone button to speak. If server-side ASR is disabled, the UI uses browser speech recognition when the browser supports it.
-4. Chat history is saved in this browser on this device; use the trash button to clear it. Use the screen-share button to grant access and share one screenshot with your next message (Gemini, OpenAI, and Anthropic API providers; HTTPS or localhost required).
+Terminal 2 — Web Client (`http://localhost:5173`):
+```bash
+cd client
+npm install
+npm run dev
+```
 
-Want Riko reachable from a real URL instead of just `localhost`? See [docs/DEPLOYMENT_FREE.md](docs/DEPLOYMENT_FREE.md) (free, Render) or [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (your own VPS + domain).
+### Terminal Modes
 
----
+```bash
+python3 main.py --chat         # Voice + continuous VAD / wake-word mode
+python3 main.py --chat --ptt   # Voice with push-to-talk (Enter to start/stop)
+python3 main.py --text         # Keyboard-only terminal chat
+```
 
-### 🎭 Use Project AIRI as the character interface
-
-Riko can provide its model routing, personality, memory, facts, and actions to Project AIRI's advanced VRM/Live2D interface through the new OpenAI-compatible API. Follow the [AIRI + Riko integration guide](docs/AIRI_INTEGRATION.md) to run them together.
-
-### 🔐 Connect a model provider
-
-Google Gemini, OpenAI, Anthropic Claude, Ollama, and local models are supported. See [Connecting model providers](docs/MODEL_ACCOUNTS.md) for secure setup and the distinction between consumer subscriptions and API access.
-
-## 🚀 Hardware Optimization
-
-Riko is designed to be "Super Lite" and adapts to your system:
-- **Intel Core Ultra:** Automatically uses the **NPU** for ultra-low power inference.
-- **Apple Silicon (M1/M2/M3):** Uses **Metal (MPS)** for native Mac speed.
-- **AMD/NVIDIA GPUs:** Uses **ROCm/CUDA** for high-performance acceleration.
-- **Potato PC:** Falls back to legacy CPU mode with highly quantized models to ensure smooth operation on older hardware.
+For minimal-resource machines, see [docs/LITE_MODE.md](docs/LITE_MODE.md) (`python3 scripts/lite_chat.py`).
 
 ---
 
-## 🧑‍🎤 Credits & Acknowledgments
-*   **TTS**: [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)
-*   **ASR**: [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper)
-*   **Memory**: [ChromaDB](https://github.com/chroma-core/chroma)
-*   **Brains**: [OpenAI](https://openai.com), [Google Gemini](https://aistudio.google.com), [Ollama](https://ollama.com)
-*   **Visual Logic**: Inspired by and integrated from [AIRI (moeru-ai/airi)](https://github.com/moeru-ai/airi).
-*   **Interruption Flow**: Logic refined based on [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber).
-*   **Learning Engine**: Autonomous fact management inspired by [Mem0](https://github.com/mem0ai/mem0).
+## Deployment & Integrations
+
+- **Self-Hosted VPS + HTTPS (Docker & Caddy):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- **Free Tier on Render:** [docs/DEPLOYMENT_FREE.md](docs/DEPLOYMENT_FREE.md)
+- **Project AIRI OpenAI-Compatible Bridge:** [docs/AIRI_INTEGRATION.md](docs/AIRI_INTEGRATION.md)
+- **Connecting Model Providers:** [docs/MODEL_ACCOUNTS.md](docs/MODEL_ACCOUNTS.md)
+- **Lite Mode (Low-End Hardware):** [docs/LITE_MODE.md](docs/LITE_MODE.md)
 
 ---
 
-## 📜 License
-MIT © Just Rayen. Enhanced & Re-Engineered by Nimuthu.
+## Development & Tests
+
+```bash
+pip install flake8 pytest pillow pyyaml requests
+pytest tests/
+
+cd client
+npx tsc --noEmit
+npm run build
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+---
+
+## Credits & License
+
+Built with **FastAPI**, **React**, **Three.js / `@pixiv/three-vrm`**, **ChromaDB**, **Faster-Whisper**, **GPT-SoVITS**, and open model ecosystems. Interruption and VRM patterns are informed by **AIRI** and **Open-LLM-VTuber**; autonomous fact extraction is inspired by **Mem0**.
+
+Distributed under the **MIT License** — see [LICENSE](LICENSE) for full copyright and permission notices.
