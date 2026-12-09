@@ -33,7 +33,7 @@ Project Riko is built with a clean, modular architecture for maximum performance
 | 💎 **Keyless Google Pro** | **Google Pro Subscription** integration via browser login (ADC). No manual API keys needed! |
 | 🔄 **Dynamic Brain Swapping** | Switch between **Gemini**, **ChatGPT**, and **Ollama** on the fly through the Web UI. |
 | ⚡ **Hardware Accelerated** | Optimized for **Intel NPU**, **Apple Silicon (Metal)**, **NVIDIA (CUDA)**, and **AMD (ROCm)**. |
-| 👁️ **Full Screen Vision** | Powered by **PyAutoGUI**. Riko can capture and "see" your workspace to help you. |
+| 👁️ **Screen Vision** | Share a screen or window from the web UI; one screenshot is sent only with your next message. |
 | 🔊 **Expressive TTS** | Powered by **GPT-SoVITS** for high-quality, character-accurate voice synthesis. |
 | 📱 **Mobile Ready** | Full **PWA Support**. Install Riko on your iPhone or Android home screen! |
 | 🎬 **3D VRM Support** | (Alpha) Support for interactive **3D Anime Models** with lip-sync. |
@@ -112,6 +112,8 @@ python3 main.py --chat
    run_web.bat   # Windows
    ```
 2. The UI will be available at `http://localhost:3000`. You can now chat, see her expressions, and switch models on the fly!
+3. Hold the microphone button to speak. If server-side ASR is disabled, the UI uses browser speech recognition when the browser supports it.
+4. Chat history is saved in this browser on this device; use the trash button to clear it. Use the screen-share button to grant access and share one screenshot with your next message (Gemini, OpenAI, and Anthropic API providers; HTTPS or localhost required).
 
 Want Riko reachable from a real URL instead of just `localhost`? See [docs/DEPLOYMENT_FREE.md](docs/DEPLOYMENT_FREE.md) (free, Render) or [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (your own VPS + domain).
 

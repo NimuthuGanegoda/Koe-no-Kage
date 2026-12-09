@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, Send, Volume2, Sparkles, Heart, MonitorUp, MonitorX } from 'lucide-react';
+import { Mic, Send, Volume2, Sparkles, Heart, MonitorUp, MonitorX, Trash2 } from 'lucide-react';
 import type { VrmState } from './components/VrmViewer';
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
@@ -12,11 +12,37 @@ interface Message {
   content: string;
 }
 
+interface BrowserRecognitionResult {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+
+interface BrowserRecognitionEvent {
+  resultIndex: number;
+  results: ArrayLike<BrowserRecognitionResult>;
+}
+
+interface BrowserRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: BrowserRecognitionEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+interface BrowserRecognitionWindow extends Window {
+  SpeechRecognition?: new () => BrowserRecognitionLike;
+  webkitSpeechRecognition?: new () => BrowserRecognitionLike;
+}
+
 interface Settings {
   provider: string;
   model: string | null;
   available_providers: string[];
   supports_vision: boolean;
+  asr_enabled: boolean;
 }
 
 const RikoSVG = () => (
@@ -32,7 +58,22 @@ const RikoSVG = () => (
 );
 
 const App: React.FC = () => {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('riko-chat-history') ?? '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved
+        .filter((message): message is Message =>
+          message
+          && (message.role === 'user' || message.role === 'assistant')
+          && typeof message.content === 'string'
+        )
+        .slice(-100);
+    } catch (error) {
+      console.warn("Could not restore saved chat history:", error);
+      return [];
+    }
+  });
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [status, setStatus] = useState("Ready to chat");
@@ -46,6 +87,10 @@ const App: React.FC = () => {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const speechRecognitionRef = useRef<BrowserRecognitionLike | null>(null);
+  const speechTranscriptRef = useRef("");
+  const speechErrorRef = useRef(false);
+  const voicePressActiveRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   if (audioRef.current === null) {
     audioRef.current = new Audio();
@@ -57,6 +102,17 @@ const App: React.FC = () => {
 
   useEffect(() => {
     scrollToBottom();
+  }, [messages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'riko-chat-history',
+        JSON.stringify(messages.filter(message => message.role !== 'system').slice(-100))
+      );
+    } catch (error) {
+      console.warn("Could not save chat history:", error);
+    }
   }, [messages]);
 
   useEffect(() => {
@@ -161,8 +217,8 @@ const App: React.FC = () => {
     }
   };
 
-  const handleSendText = async () => {
-    if (!inputText.trim() || isThinking) return;
+  const handleSendText = async (submittedText = inputText) => {
+    if (!submittedText.trim() || isThinking) return;
     setIsThinking(true);
     setStatus(isSharingScreen ? "Capturing screen..." : "Thinking...");
 
@@ -176,8 +232,8 @@ const App: React.FC = () => {
       return;
     }
 
-    const text = inputText;
-    const userMsg: Message = { role: 'user', content: inputText };
+    const text = submittedText;
+    const userMsg: Message = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
     setInputText("");
     setStatus("Thinking...");
@@ -205,11 +261,76 @@ const App: React.FC = () => {
     }
   };
 
+  const startBrowserSpeechRecognition = () => {
+    const recognitionWindow = window as BrowserRecognitionWindow;
+    const Recognition = recognitionWindow.SpeechRecognition ?? recognitionWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setStatus("Browser speech recognition is not available here");
+      return;
+    }
+
+    try {
+      const recognition = new Recognition();
+      speechRecognitionRef.current = recognition;
+      speechTranscriptRef.current = "";
+      speechErrorRef.current = false;
+      recognition.lang = navigator.language;
+      recognition.interimResults = true;
+      recognition.onresult = event => {
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          if (result.isFinal) speechTranscriptRef.current += result[0].transcript;
+        }
+      };
+      recognition.onerror = event => {
+        speechErrorRef.current = true;
+        setStatus(event.error === 'not-allowed'
+          ? "Microphone permission denied"
+          : `Speech recognition failed: ${event.error}`);
+      };
+      recognition.onend = () => {
+        const transcript = speechTranscriptRef.current.trim();
+        const hadError = speechErrorRef.current;
+        speechRecognitionRef.current = null;
+        speechTranscriptRef.current = "";
+        speechErrorRef.current = false;
+        setIsRecording(false);
+        if (hadError) return;
+        if (transcript) {
+          void handleSendText(transcript);
+        } else {
+          setStatus("No speech detected");
+        }
+      };
+      recognition.start();
+      setIsRecording(true);
+      setStatus("Listening...");
+    } catch (error) {
+      console.error("Browser speech recognition could not start:", error);
+      speechRecognitionRef.current = null;
+      setIsRecording(false);
+      setStatus("Browser speech recognition could not start");
+    }
+  };
+
+  const stopBrowserSpeechRecognition = () => {
+    const recognition = speechRecognitionRef.current;
+    if (recognition) {
+      speechRecognitionRef.current = null;
+      setStatus("Processing speech...");
+      recognition.stop();
+    }
+  };
+
   const startRecording = async () => {
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const activeStream = stream;
+      if (!voicePressActiveRef.current) {
+        activeStream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const mimeType = [
         'audio/webm;codecs=opus',
         'audio/ogg;codecs=opus',
@@ -245,6 +366,24 @@ const App: React.FC = () => {
     if (recorder?.state === 'recording') recorder.stop();
     setIsRecording(false);
     setStatus("Processing voice...");
+  };
+
+  const startVoiceInput = () => {
+    voicePressActiveRef.current = true;
+    if (settings && !settings.asr_enabled) {
+      startBrowserSpeechRecognition();
+      return;
+    }
+    void startRecording();
+  };
+
+  const stopVoiceInput = () => {
+    voicePressActiveRef.current = false;
+    if (settings && !settings.asr_enabled) {
+      stopBrowserSpeechRecognition();
+      return;
+    }
+    stopRecording();
   };
 
   const sendVoice = async (blob: Blob) => {
@@ -349,6 +488,15 @@ const App: React.FC = () => {
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
+            <button
+              className="header-action-btn"
+              onClick={() => setMessages([])}
+              disabled={messages.length === 0 || isThinking}
+              title="Clear chat history"
+              aria-label="Clear chat history"
+            >
+              <Trash2 size={18} />
+            </button>
             <Volume2 size={20} color="#ccc" />
           </div>
         </div>
@@ -390,10 +538,14 @@ const App: React.FC = () => {
           </button>
           <button 
             className={`action-btn mic-btn ${isRecording ? 'active' : ''}`}
-            onMouseDown={startRecording}
-            onMouseUp={stopRecording}
-            onTouchStart={startRecording}
-            onTouchEnd={stopRecording}
+            onPointerDown={startVoiceInput}
+            onPointerUp={stopVoiceInput}
+            onPointerCancel={stopVoiceInput}
+            disabled={isThinking || switchingProvider}
+            title={settings?.asr_enabled
+              ? "Hold to record"
+              : "Hold to use browser speech recognition"}
+            aria-label="Hold to speak"
           >
             <Mic size={20} />
           </button>
@@ -409,7 +561,7 @@ const App: React.FC = () => {
             />
           </div>
 
-          <button className="action-btn" onClick={handleSendText}>
+          <button className="action-btn" onClick={() => handleSendText()}>
             <Send size={20} />
           </button>
         </div>

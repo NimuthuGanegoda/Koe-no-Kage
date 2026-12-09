@@ -147,6 +147,27 @@ body {
   cursor: not-allowed;
 }
 
+.header-action-btn {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #777;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.header-action-btn:hover:not(:disabled) {
+  color: #d63031;
+  background: #fff0f0;
+}
+
+.header-action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .messages-list {
   flex: 1;
   padding: 24px;

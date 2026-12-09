@@ -227,6 +227,7 @@ async def get_settings():
             "cpu_legacy", "llama_cpp",
         ],
         "supports_vision": riko.llm_provider in VISION_CAPABLE_PROVIDERS,
+        "asr_enabled": riko.asr is not None,
     }
 
 @app.post("/settings")
