@@ -5,7 +5,11 @@
 [![Multi-LLM](https://img.shields.io/badge/Models-Gemini%20%7C%20OpenAI%20%7C%20Claude%20%7C%20Ollama%20%7C%20Local-e04f7b)](https://github.com/NimuthuGanegoda/Koe-no-Kage)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20PWA-1e1e2c)](https://github.com/NimuthuGanegoda/Koe-no-Kage)
 
-**Koe-no-Kage** (*声の影* — *Shadow of Voice*) is a modular, local-first AI companion runtime and dark-glass web stage featuring **Yae Miko** (`Miko`) as its default persona. It pairs multi-provider LLM orchestration, persistent vector memory, autonomous user-fact profiling, screen vision, allowlisted desktop actions, expressive 3D VRM rendering, and optional GPT-SoVITS voice synthesis behind both a bespoke React PWA and an OpenAI-compatible API.
+**Koe-no-Kage** (*声の影* — *Shadow of Voice*) is the integrated unprivileged voice, vision, and 3D VRM companion stage for **NeoCortex**, featuring **Yae Miko** (`Miko`) as its default persona.
+
+> **NeoCortex Trust Boundary:** Inside NeoCortex (`companion/`), Koe-no-Kage defaults to the native `neocortex` `AF_UNIX` IPC provider (`neocortex-core`) with `local_actions_enabled: false`. All OS actions remain strictly capability-gated through `neocortex-core` → `neocortex-tool-broker` → policy and user approval, and a missing `neocortex-core` socket fails closed without silent cloud failover.
+
+It pairs multi-provider LLM orchestration, persistent vector memory, autonomous user-fact profiling, screen vision, expressive 3D VRM rendering, and optional GPT-SoVITS voice synthesis behind both a bespoke React PWA and an OpenAI-compatible API.
 
 ---
 
@@ -65,7 +69,14 @@ Web Stage (React + Vite + Three.js VRM)  ──or──  External Client (AIRI /
 
 ### Install
 
-**Linux / macOS:**
+**Lightweight NeoCortex Bridge (Recommended inside NeoCortex — no PyTorch/ChromaDB required):**
+```bash
+python3 -m venv companion/.venv
+companion/.venv/bin/pip install -r companion/requirements/bridge.txt
+./tools/launch_companion.sh
+```
+
+**Full Standalone Local ML Stack (Linux / macOS):**
 ```bash
 git clone https://github.com/NimuthuGanegoda/Koe-no-Kage.git
 cd Koe-no-Kage

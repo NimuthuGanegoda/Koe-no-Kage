@@ -1,106 +1,132 @@
+"""Hardware capability probing for Koe-no-Kage with zero hard ML dependencies."""
+
+from __future__ import annotations
+
 import logging
 import platform
+from pathlib import Path
 
-import cpuinfo
-import torch
+try:
+    import cpuinfo
+except ImportError:
+    cpuinfo = None
+
+try:
+    import torch
+except ImportError:
+    torch = None
 
 try:
     from openvino.runtime import Core
+
     OPENVINO_AVAILABLE = True
 except ImportError:
+    Core = None
     OPENVINO_AVAILABLE = False
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+def _cpu_flags() -> list[str]:
+    if cpuinfo is not None:
+        try:
+            info = cpuinfo.get_cpu_info()
+            return [str(flag).lower() for flag in info.get("flags", [])]
+        except Exception as exc:
+            logger.debug("py-cpuinfo probe skipped: %s", exc)
+
+    proc_cpuinfo = Path("/proc/cpuinfo")
+    if proc_cpuinfo.exists():
+        try:
+            for line in proc_cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("flags"):
+                    _, _, raw_flags = line.partition(":")
+                    return [flag.strip().lower() for flag in raw_flags.split() if flag.strip()]
+        except OSError:
+            pass
+    return []
+
+
 class HardwareDetector:
-    def __init__(self):
-        self.device_priority = []
+    def __init__(self) -> None:
+        self.device_priority: list[str] = []
+        self.modern_cpu = False
         self._detect_hardware()
 
-    def _detect_hardware(self):
-        # 1. Check for CUDA / ROCm (AMD GPU)
-        if torch.cuda.is_available():
-            if hasattr(torch.version, 'hip') and torch.version.hip:
-                logger.info("ROCm (AMD GPU) detected.")
-                self.device_priority.append("rocm")
-            else:
-                logger.info("CUDA (NVIDIA GPU) detected.")
-                self.device_priority.append("cuda")
+    def _detect_hardware(self) -> None:
+        # 1. Check CUDA / ROCm / Apple Silicon when PyTorch is available
+        if torch is not None:
+            if torch.cuda.is_available():
+                if hasattr(torch.version, "hip") and torch.version.hip:
+                    logger.info("ROCm (AMD GPU) detected.")
+                    self.device_priority.append("rocm")
+                else:
+                    logger.info("CUDA (NVIDIA GPU) detected.")
+                    self.device_priority.append("cuda")
 
-        # 2. Check for Apple Silicon (MPS)
-        if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
-            logger.info("Apple Silicon (Metal Performance Shaders) detected!")
-            self.device_priority.append("mps")
+            if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                logger.info("Apple Silicon (Metal Performance Shaders) detected.")
+                self.device_priority.append("mps")
 
-        # 3. Check for OpenVINO (specifically Intel NPU / GPU)
-        if OPENVINO_AVAILABLE:
+        # 2. Check OpenVINO (Intel NPU / GPU / CPU)
+        if OPENVINO_AVAILABLE and Core is not None:
             try:
                 core = Core()
                 devices = core.available_devices
-                logger.info(f"OpenVINO devices: {devices}")
-                
-                # Prioritize NPU for ultra-lite power consumption
+                logger.info("OpenVINO devices: %s", devices)
                 if "NPU" in devices:
-                    logger.info("⚡ Intel NPU detected! Activating Super-Lite Battery Saver Mode.")
                     self.device_priority.append("openvino_npu")
                 if "GPU" in devices:
-                    logger.info("OpenVINO GPU detected.")
                     self.device_priority.append("openvino_gpu")
                 self.device_priority.append("openvino_cpu")
-            except Exception as e:
-                logger.warning(f"Failed to initialize OpenVINO Core: {e}")
+            except Exception as exc:
+                logger.warning("Failed to initialize OpenVINO Core: %s", exc)
 
-        # 4. Check CPU Architecture (AVX2 / ARM64)
-        info = cpuinfo.get_cpu_info()
-        flags = [f.lower() for f in info.get('flags', [])]
+        # 3. CPU instruction set / architecture fallback
+        flags = _cpu_flags()
         arch = platform.machine().lower()
 
-        if 'avx2' in flags or 'arm64' in arch or 'aarch64' in arch:
-            logger.info(f"Modern CPU architecture detected ({arch} with AVX2/ARM).")
+        if "avx2" in flags or "arm64" in arch or "aarch64" in arch:
+            logger.info("Modern CPU architecture detected (%s).", arch)
             self.modern_cpu = True
             self.device_priority.append("cpu_modern")
         else:
-            logger.warning("Legacy CPU detected. Using Lite Compatibility Mode.")
+            logger.info("Using Lite Compatibility CPU profile (%s).", arch)
             self.modern_cpu = False
             self.device_priority.append("cpu_legacy")
 
-    def get_best_backend(self):
-        """Returns the best backend found based on ultra-lite priority."""
-        # For 'super lite' mode, if NPU exists, use it first!
+    def get_best_backend(self) -> str:
         if "openvino_npu" in self.device_priority:
             return "openvino"
-            
         if "cuda" in self.device_priority:
             return "cuda"
-        elif "rocm" in self.device_priority:
-            return "rocm" 
-        elif "mps" in self.device_priority:
+        if "rocm" in self.device_priority:
+            return "rocm"
+        if "mps" in self.device_priority:
             return "mps"
-        elif any(ov in self.device_priority for ov in ["openvino_gpu", "openvino_cpu"]):
+        if any(ov in self.device_priority for ov in ("openvino_gpu", "openvino_cpu")):
             return "openvino"
-        elif "cpu_legacy" in self.device_priority:
+        if "cpu_legacy" in self.device_priority:
             return "cpu_legacy"
-        else:
-            return "cpu"
+        return "cpu"
 
-    def get_openvino_device(self):
+    def get_openvino_device(self) -> str:
         if "openvino_npu" in self.device_priority:
             return "NPU"
-        elif "openvino_gpu" in self.device_priority:
+        if "openvino_gpu" in self.device_priority:
             return "GPU"
-        elif "openvino_cpu" in self.device_priority:
-            return "CPU"
         return "CPU"
 
-    def get_hardware_config(self):
+    def get_hardware_config(self) -> dict:
         return {
             "backend": self.get_best_backend(),
             "openvino_device": self.get_openvino_device(),
-            "modern_cpu": getattr(self, 'modern_cpu', False),
-            "priority_list": self.device_priority,
-            "openvino_available": OPENVINO_AVAILABLE
+            "modern_cpu": self.modern_cpu,
+            "priority_list": list(self.device_priority),
+            "openvino_available": OPENVINO_AVAILABLE,
+            "torch_available": torch is not None,
         }
+
 
 if __name__ == "__main__":
     detector = HardwareDetector()

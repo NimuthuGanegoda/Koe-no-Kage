@@ -267,6 +267,7 @@ async def get_settings():
         "provider": engine.llm_provider,
         "model": engine.real_llm_path,
         "available_providers": [
+            "neocortex",
             "google_account",
             "chatgpt_account",
             "claude_account",
@@ -280,6 +281,7 @@ async def get_settings():
         ],
         "supports_vision": engine.llm_provider in VISION_CAPABLE_PROVIDERS,
         "asr_enabled": engine.asr is not None,
+        "local_actions_enabled": engine.local_actions_enabled,
     }
 
 

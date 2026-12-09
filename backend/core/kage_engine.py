@@ -31,6 +31,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "character_config.yaml"
 
 SUPPORTED_PROVIDERS = {
+    "neocortex",
     "gemini",
     "openai",
     "anthropic",
@@ -44,6 +45,7 @@ SUPPORTED_PROVIDERS = {
 }
 
 DEFAULT_PROVIDER_MODELS = {
+    "neocortex": "neocortex-core",
     "gemini": "gemini-2.5-flash",
     "openai": "gpt-4.1-mini",
     "anthropic": "claude-sonnet-4-5",
@@ -73,10 +75,20 @@ class KageEngine:
         if self.backend == "auto":
             self.backend = self.hw_config["backend"]
 
-        # Optional server-side ASR (can be disabled for browser-speech / lightweight deployments)
+        # Optional server-side ASR (gracefully degrades to browser Web Speech if
+        # local Whisper/GGUF dependencies are not installed).
         self.asr_path = self.config.get("local_asr_path", "base.en")
         self.asr_enabled = bool(self.config.get("asr_enabled", True))
-        self.asr = ASRFactory.create_asr(self.backend, self.asr_path) if self.asr_enabled else None
+        self.asr = None
+        if self.asr_enabled:
+            try:
+                self.asr = ASRFactory.create_asr(self.backend, self.asr_path)
+            except Exception as exc:
+                logger.warning(
+                    "Local ASR unavailable (%s); falling back to browser speech recognition.",
+                    exc,
+                )
+                self.asr = None
 
         # LLM provider selection & initialization
         self.model_manager = ModelManager()
@@ -106,6 +118,12 @@ class KageEngine:
         self.fact_manager = FactManager(storage_path=facts_path)
 
         # Tooling & screen awareness
+        # Disabled by default when embedded inside NeoCortex so OS actions stay
+        # strictly capability-gated via neocortex-core -> neocortex-tool-broker.
+        self.local_actions_enabled: bool = bool(self.config.get("local_actions_enabled", False))
+        self.fact_extraction_enabled: bool = bool(
+            self.config.get("fact_extraction_enabled", self.llm_provider != "neocortex")
+        )
         self.action_manager = ActionManager(companion_name=self.companion_name)
         self.vision_manager = VisionManager(companion_name=self.companion_name)
 
@@ -171,7 +189,7 @@ class KageEngine:
         if not any(msg.get("role") == "system" for msg in working_history):
             working_history = list(self.system_prompt) + working_history
 
-        if not any(
+        if self.local_actions_enabled and not any(
             "active companion assistant" in str(msg.get("content", "")).lower()
             for msg in working_history
             if msg.get("role") == "system"
@@ -183,7 +201,7 @@ class KageEngine:
         working_history.append({"role": "system", "content": self.fact_manager.get_fact_prompt()})
 
         final_user_msg = user_text
-        if use_memory:
+        if use_memory and self.llm_provider != "neocortex":
             past_context = self.memory_db.get_context(user_text, n_results=3)
             if past_context:
                 final_user_msg = (
@@ -226,14 +244,20 @@ class KageEngine:
         working_history.append({"role": "user", "content": final_user_msg})
         raw_response = self.llm.generate(working_history, image_b64=image_b64)
 
-        clean_response, action_result = self.action_manager.parse_and_execute(raw_response)
+        if self.local_actions_enabled:
+            clean_response, action_result = self.action_manager.parse_and_execute(raw_response)
+        else:
+            clean_response, action_result = raw_response, None
 
         self.memory_db.add_memory(user_text, "user")
         self.memory_db.add_memory(clean_response, "assistant")
 
-        self._fact_executor.submit(
-            self.fact_manager.extract_and_update, user_text, clean_response, self.llm
-        )
+        # Never fire a stray background JSON-extraction turn into neocortex-core;
+        # NeoCortex owns its own session state and OS orchestration loop.
+        if self.fact_extraction_enabled and self.llm_provider != "neocortex":
+            self._fact_executor.submit(
+                self.fact_manager.extract_and_update, user_text, clean_response, self.llm
+            )
 
         working_history.append({"role": "assistant", "content": clean_response})
         if action_result:

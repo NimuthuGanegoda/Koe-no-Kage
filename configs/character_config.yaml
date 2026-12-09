@@ -8,8 +8,17 @@ history_file: chat_history.json
 companion_name: "Miko"
 
 # --- Default Brain ---
-llm_provider: "gemini"
-model: "gemini-2.5-flash"
+# Defaults to NeoCortex's local AF_UNIX IPC daemon (`neocortex-core`) so turns
+# and OS tool proposals stay capability-gated by NeoCortex policy & approval.
+llm_provider: "neocortex"
+model: "neocortex-core"
+
+# Keep local ActionManager disabled inside NeoCortex so no OS action can bypass
+# neocortex-tool-broker. Set to true only for standalone non-NeoCortex use.
+local_actions_enabled: false
+# Background LLM fact extraction is disabled in neocortex mode so neocortex-core
+# never receives stray JSON-extractor turns.
+fact_extraction_enabled: false
 
 # --- Model Presets ---
 model_options:

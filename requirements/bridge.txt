@@ -1,0 +1,9 @@
+# Minimal dependencies to run the Koe-no-Kage Companion API bridged to neocortex-core.
+# Local ML inference, ChromaDB, and Whisper ASR are optional and degrade cleanly.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.12
+pydantic>=2.0.0
+pyyaml>=6.0.1
+requests>=2.32.0
+Pillow>=10.4.0

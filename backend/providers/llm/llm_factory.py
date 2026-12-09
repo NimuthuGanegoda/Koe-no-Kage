@@ -16,7 +16,11 @@ class LLMFactory:
     def create_llm(backend, model_path, api_key=None, system_prompt=None, openvino_device="CPU") -> LLMProvider:
         logger.info(f"Creating LLM with backend: {backend}")
 
-        if backend == "openai":
+        if backend == "neocortex":
+            from .llm_neocortex import NeoCortexLLM
+            return NeoCortexLLM(model_name=model_path)
+
+        elif backend == "openai":
             from .llm_openai import OpenAILLM
             return OpenAILLM(api_key, model_path)
 
